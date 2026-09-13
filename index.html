@@ -5,28 +5,79 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
   <title>Spider-Swing-2d-3d</title>
   
-  <!-- Иконка для вкладки браузера (Favicon) -->
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><circle cx='50' cy='50' r='50' fill='%23111111'/><path d='M50 10 L50 90 M10 50 L90 50 M20 20 L80 80 M20 80 L80 20' stroke='%23ffffff' stroke-width='3' opacity='0.4'/><circle cx='50' cy='50' r='18' fill='%232ed573'/><circle cx='50' cy='42' r='12' fill='%231e272e'/><circle cx='45' cy='38' r='2.5' fill='%23ff4757'/><circle cx='55' cy='38' r='2.5' fill='%23ff4757'/></svg>">
 
   <style>
-    * { margin: 0; padding: 0; box-sizing: border-box; touch-action: none; user-select: none; }
+    * { margin: 0; padding: 0; box-sizing: border-box; touch-action: none; user-select: none; -webkit-user-select: none; }
     body, html { width: 100%; height: 100%; overflow: hidden; background: #111; font-family: sans-serif; }
     
     #ui {
-      position: absolute; top: 15px; left: 15px; z-index: 10;
+      position: absolute; top: 15px; left: 15px; z-index: 20;
       display: flex; gap: 10px; background: rgba(0,0,0,0.6); padding: 10px; border-radius: 8px;
     }
     button {
       padding: 10px 16px; font-size: 14px; font-weight: bold;
       background: #ff4757; color: white; border: none; border-radius: 6px; cursor: pointer;
+      -webkit-tap-highlight-color: transparent;
     }
+    button:active { transform: scale(0.95); }
     #score {
-      position: absolute; top: 15px; right: 15px; z-index: 10;
+      position: absolute; top: 15px; right: 15px; z-index: 20;
       color: white; font-size: 18px; font-weight: bold;
       background: rgba(0,0,0,0.6); padding: 10px 15px; border-radius: 8px;
     }
     #canvas2d, #canvas3d { display: block; width: 100vw; height: 100vh; position: absolute; top: 0; left: 0; }
     #canvas3d { display: none; }
+
+    /* Элементы управления на мобильных */
+    .mobile-controls {
+      position: absolute;
+      bottom: 20px;
+      left: 0;
+      width: 100%;
+      height: 120px;
+      z-index: 20;
+      display: flex;
+      justify-content: space-between;
+      padding: 0 20px;
+      pointer-events: none;
+    }
+    .d-pad, .action-btn {
+      pointer-events: auto;
+      display: flex;
+      gap: 8px;
+      align-items: center;
+    }
+    .touch-btn {
+      width: 55px;
+      height: 55px;
+      background: rgba(255, 255, 255, 0.2);
+      border: 2px solid rgba(255, 255, 255, 0.5);
+      border-radius: 50%;
+      color: white;
+      font-size: 18px;
+      font-weight: bold;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      user-select: none;
+      touch-action: manipulation;
+    }
+    .touch-btn:active, .touch-btn.active {
+      background: rgba(255, 71, 87, 0.6);
+      border-color: #ff4757;
+    }
+    .action-btn .touch-btn {
+      width: 80px;
+      height: 55px;
+      border-radius: 28px;
+      background: rgba(46, 213, 115, 0.3);
+      border-color: rgba(46, 213, 115, 0.6);
+      font-size: 12px;
+    }
+    .action-btn .touch-btn:active, .action-btn .touch-btn.active {
+      background: rgba(46, 213, 115, 0.8);
+    }
   </style>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 </head>
@@ -37,6 +88,19 @@
   </div>
   <div id="score">Score: 0</div>
 
+  <!-- Мобильный интерфейс -->
+  <div class="mobile-controls">
+    <div class="d-pad">
+      <div class="touch-btn" id="btnLeft">◄</div>
+      <div class="touch-btn" id="btnUp">▲</div>
+      <div class="touch-btn" id="btnDown">▼</div>
+      <div class="touch-btn" id="btnRight">►</div>
+    </div>
+    <div class="action-btn">
+      <div class="touch-btn" id="btnJump">JUMP</div>
+    </div>
+  </div>
+
   <canvas id="canvas2d"></canvas>
   <canvas id="canvas3d"></canvas>
 
@@ -44,6 +108,55 @@
     let is3D = false;
     let score = 0;
     const scoreEl = document.getElementById('score');
+
+    // --- УПРАВЛЕНИЕ КЛАВИШАМИ И СЕНСОРОМ ---
+    const keys = { left: false, right: false, up: false, down: false, jump: false };
+
+    window.addEventListener('keydown', (e) => {
+      if (e.code === 'KeyA' || e.code === 'ArrowLeft') keys.left = true;
+      if (e.code === 'KeyD' || e.code === 'ArrowRight') keys.right = true;
+      if (e.code === 'KeyW' || e.code === 'ArrowUp') keys.up = true;
+      if (e.code === 'KeyS' || e.code === 'ArrowDown') keys.down = true;
+      if (e.code === 'Space') {
+        if (!keys.jump) triggerJump();
+        keys.jump = true;
+      }
+    });
+
+    window.addEventListener('keyup', (e) => {
+      if (e.code === 'KeyA' || e.code === 'ArrowLeft') keys.left = false;
+      if (e.code === 'KeyD' || e.code === 'ArrowRight') keys.right = false;
+      if (e.code === 'KeyW' || e.code === 'ArrowUp') keys.up = false;
+      if (e.code === 'KeyS' || e.code === 'ArrowDown') keys.down = false;
+      if (e.code === 'Space') keys.jump = false;
+    });
+
+    function setupTouchControls(id, keyName, onPress) {
+      const btn = document.getElementById(id);
+      const start = (e) => { e.preventDefault(); keys[keyName] = true; btn.classList.add('active'); if(onPress) onPress(); };
+      const end = (e) => { e.preventDefault(); keys[keyName] = false; btn.classList.remove('active'); };
+      btn.addEventListener('touchstart', start);
+      btn.addEventListener('touchend', end);
+      btn.addEventListener('mousedown', start);
+      btn.addEventListener('mouseup', end);
+    }
+
+    setupTouchControls('btnLeft', 'left');
+    setupTouchControls('btnRight', 'right');
+    setupTouchControls('btnUp', 'up');
+    setupTouchControls('btnDown', 'down');
+    setupTouchControls('btnJump', 'jump', triggerJump);
+
+    // Логика прыжка (Space / JUMP)
+    function triggerJump() {
+      if (!is3D) {
+        attachedTarget2D = null;
+        spider2D.vy = -7; // Импульс прыжка вверх в 2D
+      } else {
+        activeTarget3D = null;
+        sVel.y = 0.18; // Импульс прыжка вверх в 3D
+      }
+    }
 
     // --- 2D ENGINE ---
     const c2d = document.getElementById('canvas2d');
@@ -72,7 +185,7 @@
       let hit = false;
 
       targets2D.forEach(t => {
-        if (Math.hypot(t.x - pos.x, t.y - pos.y) < 35) {
+        if (Math.hypot(t.x - pos.x, t.y - pos.y) < 50) {
           hit = true;
           if (lastTarget2D === t && (now - lastTime2D) < 500) {
             const dx = t.x - spider2D.x, dy = t.y - spider2D.y, dist = Math.hypot(dx, dy) || 1;
@@ -85,11 +198,17 @@
           }
         }
       });
-      if (!hit) attachedTarget2D = null;
+      if (!hit && e.clientY < window.innerHeight - 130) attachedTarget2D = null;
     });
 
     function loop2D() {
       if (!is3D) {
+        // Управление в 2D: A/D (влево/вправо), W (вверх), S (назад/вниз)
+        if (keys.left) spider2D.vx -= 0.4;
+        if (keys.right) spider2D.vx += 0.4;
+        if (keys.up) spider2D.vy -= 0.4;
+        if (keys.down) spider2D.vy += 0.4; // Клавиша S направляет вниз
+
         spider2D.vy += 0.22; spider2D.vx *= 0.98; spider2D.vy *= 0.98;
         if (attachedTarget2D) {
           const dx = spider2D.x - attachedTarget2D.x, dy = spider2D.y - attachedTarget2D.y, dist = Math.hypot(dx, dy);
@@ -102,6 +221,10 @@
           }
         }
         spider2D.x += spider2D.vx; spider2D.y += spider2D.vy;
+
+        if (spider2D.x < spider2D.radius) { spider2D.x = spider2D.radius; spider2D.vx *= -0.5; }
+        if (spider2D.x > c2d.width - spider2D.radius) { spider2D.x = c2d.width - spider2D.radius; spider2D.vx *= -0.5; }
+
         if (spider2D.y < cameraY + c2d.height * 0.5) cameraY = spider2D.y - c2d.height * 0.5;
 
         const highestY = Math.min(...targets2D.map(t => t.y));
@@ -215,7 +338,7 @@
     }
 
     function spawn3DTarget(zPos) {
-      const geo = new THREE.SphereGeometry(0.4, 16, 16);
+      const geo = new THREE.SphereGeometry(0.5, 16, 16);
       const mat = new THREE.MeshPhongMaterial({ color: 0xff4757, shininess: 50 });
       const mesh = new THREE.Mesh(geo, mat);
       mesh.position.set((Math.random() - 0.5) * 8, Math.random() * 3 + 3, zPos - (Math.random() * 4 + 4));
@@ -224,7 +347,7 @@
     }
 
     function on3DClick(e) {
-      if (!is3D) return;
+      if (!is3D || e.clientY > window.innerHeight - 130) return;
       mouse.x = (e.clientX / window.innerWidth) * 2 - 1;
       mouse.y = -(e.clientY / window.innerHeight) * 2 + 1;
 
@@ -250,6 +373,12 @@
 
     function loop3D() {
       if (is3D && renderer) {
+        // Управление в 3D: A/D - влево/вправо, W - вперёд (-Z), S - назад (+Z)
+        if (keys.left) sVel.x -= 0.01;
+        if (keys.right) sVel.x += 0.01;
+        if (keys.up) sVel.z -= 0.015;   // Вперед
+        if (keys.down) sVel.z += 0.015;  // Назад
+
         sVel.y -= 0.003;
         sPos.x += sVel.x; sPos.y += sVel.y; sPos.z += sVel.z;
         sVel.x *= 0.98; sVel.y *= 0.98; sVel.z *= 0.98;
